@@ -1,0 +1,27 @@
+KTAV OFFLINE — VERIFICATION REPORT
+Build: 2026-12-30, Windows x64, .NET 8.0.34 self-contained, ONNX Runtime 1.23.2.
+
+Model integrity:
+Stable: 8cc46e527735330b49ecd077235fa64080e9d6f4cd039c26c8a466969f3e9d9f
+Modern experimental: e4295bce05208708bb98279e9e77ca12dcc508d9e14b8505511e834b36d30c8a
+Both SHA-256 values matched the published model cards. Both model files were actually loaded and run through the same C# engine used by the Windows GUI.
+
+Small local accuracy test:
+15 real handwritten cropped line images, 5 distinct source documents/writers, from the public cyttic/trocr-hebrew-human dataset viewer.
+Rows: 1, 2, 7, 21, 22, 27, 41, 42, 47, 61, 62, 67, 81, 82, 87.
+These are repetitions of only two Hebrew pangram sentences; this is a limited smoke test, not an independent representative accuracy benchmark. Training overlap is not known.
+Metric: sum of Levenshtein insertions, deletions, and substitutions / 510 reference characters, including spaces/punctuation after whitespace normalization.
+Stable v1.4: 100/510 = 19.61% character error rate; 11.00 s CPU on the local test host.
+Modern experimental v0.1: 66/510 = 12.94% character error rate; 10.78 s CPU.
+Timing is not guaranteed on Windows or other CPUs.
+For this reason, modern experimental is the default; stable v1.4 remains available.
+
+Page layout: constructed a six-line single-column test page from real cropped samples; detected 6/6 lines and OCR executed on each. This does not demonstrate accurate detection on complex, skewed or densely written pages.
+Word export: generated an actual DOCX and inspected its ZIP and XML; Hebrew paragraph layout is RTL, and text is editable.
+Windows binary: successful self-contained win-x64 publish, PE32+ GUI executable. The environment used for development was Linux, not Windows, so actual Windows launch, dialogs, layout and Word opening were not executed. The app includes a Windows self-test entry point.
+
+Sources:
+https://huggingface.co/HeOCR/heocr-reader-handwriting
+https://huggingface.co/HeOCR/heocr-reader-handwriting-experimental
+https://huggingface.co/datasets/cyttic/trocr-hebrew-human
+Model publisher reports 23.30% and 18.52% character errors respectively on a different ivrit.ai benchmark of 225 lines from 10 writers; those results are not our own reproduction.

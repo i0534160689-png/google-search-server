@@ -1,0 +1,75 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$dist = Join-Path $root 'dist'
+$portable = Join-Path $dist 'Ktav-Offline'
+if (Test-Path $portable) { Remove-Item -Recurse -Force $portable }
+New-Item -ItemType Directory -Path $portable -Force | Out-Null
+
+function Get-ModelItem([string]$repo,[string]$name,[string]$hash) {
+    $path = Join-Path $root "model/$name"
+    if (!(Test-Path $path) -or ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash)) {
+        & curl.exe --fail --location --retry 3 --output $path "https://huggingface.co/$repo/resolve/main/$name"
+        if ($LASTEXITCODE -ne 0) { throw "Failed to download $name" }
+    }
+    if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "SHA256 mismatch: $name" }
+}
+Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr-reader-handwriting-v1.4.onnx' '8cc46e527735330b49ecd077235fa64080e9d6f4cd039c26c8a466969f3e9d9f'
+Get-ModelItem 'HeOCR/heocr-reader-handwriting-experimental' 'heocr-reader-handwriting-experimental-v0.1.onnx' 'e4295bce05208708bb98279e9e77ca12dcc508d9e14b8505511e834b36d30c8a'
+Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr_lines_handwriting.alphabet.json' 'd00ffb524423761a8aebeccce8be07ecda30cedbfb198c4b89428ef2526f5668'
+Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr_lines_handwriting.priors.json.gz' '5d68e8035eed29985d57ce0ee7a6382851083e25cd6a689ac648f0cfabd2e4cc'
+
+dotnet publish app/Ktav.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $portable
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+Get-ChildItem $portable -Filter '*.lib' -File | Remove-Item -Force
+
+# Bundle the Microsoft release C++ CRT from Visual Studio's redistributable directory.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+if (!$vs) { throw "Visual Studio with x64 C++ build tools is required." }
+$redist = Join-Path $vs 'VC/Redist/MSVC'
+$crt = Get-ChildItem $redist -Directory | Where-Object { $_.Name -match '^\d+\.\d+' } | Sort-Object { [version]$_.Name } -Descending | ForEach-Object {
+    Get-ChildItem (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue
+} | Select-Object -First 1
+if (!$crt) { throw "Could not find x64 redistributable Microsoft CRT." }
+Copy-Item (Join-Path $crt.FullName '*.dll') $portable -Force
+foreach ($dll in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll')) {
+    if (!(Test-Path (Join-Path $portable $dll))) { throw "Missing $dll" }
+}
+
+# Preserve notices required by the bundled runtime packages.
+$licenses = Join-Path $portable 'licenses'
+New-Item -ItemType Directory -Path $licenses -Force | Out-Null
+Copy-Item 'licenses/*' $licenses
+$nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
+function Latest-Package([string]$name) {
+    Get-ChildItem (Join-Path $nuget $name) -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+}
+$ort = Join-Path $nuget 'microsoft.ml.onnxruntime/1.23.2'
+Copy-Item (Join-Path $ort 'LICENSE') (Join-Path $licenses 'ONNXRuntime-LICENSE.txt')
+Copy-Item (Join-Path $ort 'ThirdPartyNotices.txt') (Join-Path $licenses 'ONNXRuntime-ThirdPartyNotices.txt')
+$net = Latest-Package 'microsoft.netcore.app.runtime.win-x64'
+$desktop = Latest-Package 'microsoft.windowsdesktop.app.runtime.win-x64'
+Copy-Item (Join-Path $net.FullName 'LICENSE.TXT') (Join-Path $licenses 'DotNET-LICENSE.txt')
+Copy-Item (Join-Path $net.FullName 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licenses 'DotNET-ThirdPartyNotices.txt')
+Copy-Item (Join-Path $desktop.FullName 'LICENSE') (Join-Path $licenses 'WindowsDesktop-LICENSE.txt')
+Copy-Item README-HE.txt,TEST-REPORT.txt,Check-Offline.cmd $portable
+
+# Run the actual Windows executable, loading both packaged models with no UI and emitting Word.
+$testPath = Join-Path $dist 'windows-smoke.txt'
+Remove-Item $testPath -ErrorAction SilentlyContinue
+$exe = Join-Path $portable 'Ktav.exe'
+$process = Start-Process -FilePath $exe -ArgumentList @('--ci-test',('"{0}"' -f $testPath)) -PassThru
+if (!$process.WaitForExit(180000)) { $process.Kill(); throw "Windows smoke test timed out" }
+if (Test-Path $testPath) { Get-Content $testPath }
+if ($process.ExitCode -ne 0 -or !(Test-Path $testPath) -or (Get-Content $testPath -Raw) -notmatch '^PASS:') { throw "Windows smoke test failed" }
+if (!(Test-Path ([IO.Path]::ChangeExtension($testPath,'.docx')))) { throw 'Word export not found' }
+Copy-Item $testPath (Join-Path $portable 'WINDOWS-SMOKE-TEST.txt')
+
+$zip = Join-Path $dist 'Ktav-Offline-Windows-x64.zip'
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path $portable -DestinationPath $zip -CompressionLevel Optimal
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -Path "$zip.sha256" -Value "$hash  Ktav-Offline-Windows-x64.zip" -Encoding ascii
+Write-Host "Release archive: $zip"

@@ -1,0 +1,7 @@
+Microsoft Visual C++ 2022 Redistributable x64 (14.44.35211).
+App-local release runtime DLLs extracted unchanged from Microsoft's official
+vc_redist.x64.exe (https://aka.ms/vs/17/release/vc_redist.x64.exe).
+Microsoft deployment and redistribution documentation:
+https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+If troubleshooting native dependencies, install the official redistributable
+from the above Microsoft link on a connected computer, then transfer it offline.
