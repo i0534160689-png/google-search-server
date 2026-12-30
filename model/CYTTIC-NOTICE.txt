@@ -1,0 +1,17 @@
+Cyttic Hebrew handwriting recognition assets
+Author and model publisher: cyttic
+Source (unmodified ONNX and character set):
+https://huggingface.co/cyttic/hebrew-ocr-android
+Files: line_large_int8.onnx, charset.json
+Source (unmodified character language model):
+https://huggingface.co/cyttic/exp35-htr-large
+File: lm/heb_char6_kn.npz
+The model repository metadata declares Creative Commons Attribution-
+NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0).
+Full license: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+License summary: https://creativecommons.org/licenses/by-nc-sa/4.0/
+The files are distributed under that license, for noncommercial use only;
+the files were renamed for packaging but their contents were not modified.
+Preserve attribution and applicable license terms on redistribution.
+The HeOCR assets have separate licensing; see their corresponding notices.
+Inference integration uses ONNX Runtime and is separate from the model files.

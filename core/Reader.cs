@@ -9,7 +9,8 @@ using System.Security.Cryptography;
 namespace Ktav.Core;
 
 public sealed record Reading(string Text,double Confidence);
-public sealed class Reader : IDisposable {
+public interface ILineReader : IDisposable { Reading Read(GrayImage image,bool accurate=true,CancellationToken ct=default); }
+public sealed class Reader : ILineReader {
     const string ModelFile="heocr-reader-handwriting-v1.4.onnx";
     const string ModelSha="8cc46e527735330b49ecd077235fa64080e9d6f4cd039c26c8a466969f3e9d9f";
     readonly InferenceSession session;

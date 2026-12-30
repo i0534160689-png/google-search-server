@@ -14,7 +14,7 @@ Metric: sum of Levenshtein insertions, deletions, and substitutions / 510 refere
 Stable v1.4: 100/510 = 19.61% character error rate; 11.00 s CPU on the local test host.
 Modern experimental v0.1: 66/510 = 12.94% character error rate; 10.78 s CPU.
 Timing is not guaranteed on Windows or other CPUs.
-For this reason, modern experimental is the default; stable v1.4 remains available.
+These results apply only to v1.0 HeOCR tests; the two options remain available.
 
 Page layout: constructed a six-line single-column test page from real cropped samples; detected 6/6 lines and OCR executed on each. This does not demonstrate accurate detection on complex, skewed or densely written pages.
 Word export: generated an actual DOCX and inspected its ZIP and XML; Hebrew paragraph layout is RTL, and text is editable.
@@ -25,3 +25,8 @@ https://huggingface.co/HeOCR/heocr-reader-handwriting
 https://huggingface.co/HeOCR/heocr-reader-handwriting-experimental
 https://huggingface.co/datasets/cyttic/trocr-hebrew-human
 Model publisher reports 23.30% and 18.52% character errors respectively on a different ivrit.ai benchmark of 225 lines from 10 writers; those results are not our own reproduction.
+
+Version 1.1 revision — ruled historical handwriting:
+The initial region detector returned seven oversized regions on a difficult historical scan. The revised adaptive projection returned 28 regions; a screenshot-derived low-resolution crop went from 12 to 22 regions. Counts are not verified ground-truth line recall or OCR accuracy, and isolated marks or lines can still be missed or merged. A synthetic six-line ruled page and a separate six-line composite both returned six regions after the revision. No private source images or text are redistributed.
+The actual C# Cyttic ONNX inference engine was run on the scan and screenshot crop. Some lines were more readable than HeOCR, but historical cursive and Hebrew rabbinic abbreviations still produced substantial errors. No representative character-error benchmark or accuracy percentage is available for the new model. The Windows release build tests all three packaged engines, the synthetic segmentation regression, and Word export; these are not accuracy tests or manual GUI tests.
+Cyttic Large and LM: CC BY-NC-SA 4.0; noncommercial use only. See models/CYTTIC-NOTICE.txt for attribution and source.

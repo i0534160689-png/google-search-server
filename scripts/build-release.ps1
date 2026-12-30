@@ -7,10 +7,11 @@ $portable = Join-Path $dist 'Ktav-Offline'
 if (Test-Path $portable) { Remove-Item -Recurse -Force $portable }
 New-Item -ItemType Directory -Path $portable -Force | Out-Null
 
-function Get-ModelItem([string]$repo,[string]$name,[string]$hash) {
+function Get-ModelItem([string]$repo,[string]$name,[string]$hash,[string]$remoteName = '') {
+    if (!$remoteName) { $remoteName = $name }
     $path = Join-Path $root "model/$name"
     if (!(Test-Path $path) -or ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash)) {
-        & curl.exe --fail --location --retry 3 --output $path "https://huggingface.co/$repo/resolve/main/$name"
+        & curl.exe --fail --location --retry 3 --output $path "https://huggingface.co/$repo/resolve/main/$remoteName"
         if ($LASTEXITCODE -ne 0) { throw "Failed to download $name" }
     }
     if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "SHA256 mismatch: $name" }
@@ -19,6 +20,10 @@ Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr-reader-handwriting-v1.4.on
 Get-ModelItem 'HeOCR/heocr-reader-handwriting-experimental' 'heocr-reader-handwriting-experimental-v0.1.onnx' 'e4295bce05208708bb98279e9e77ca12dcc508d9e14b8505511e834b36d30c8a'
 Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr_lines_handwriting.alphabet.json' 'd00ffb524423761a8aebeccce8be07ecda30cedbfb198c4b89428ef2526f5668'
 Get-ModelItem 'HeOCR/heocr-reader-handwriting' 'heocr_lines_handwriting.priors.json.gz' '5d68e8035eed29985d57ce0ee7a6382851083e25cd6a689ac648f0cfabd2e4cc'
+
+Get-ModelItem 'cyttic/hebrew-ocr-android' 'cyttic-line-large-int8.onnx' '998c679260f9f271a2f765eb5831111dc9d5450edb2d960423836a3a3360a7a7' 'line_large_int8.onnx'
+Get-ModelItem 'cyttic/hebrew-ocr-android' 'cyttic-charset.json' '24f940040060ad58bd4fa01222b13c7f4ada725566888dc03ed9ad82e02c7bf7' 'charset.json'
+Get-ModelItem 'cyttic/exp35-htr-large' 'cyttic-heb-char6-kn.npz' 'c08247a90a86b322861daca6b9f270b0f625a87e803d01e21536b95adcd2308a' 'lm/heb_char6_kn.npz'
 
 dotnet publish app/Ktav.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $portable
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
@@ -56,7 +61,7 @@ Copy-Item (Join-Path $net.FullName 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licens
 Copy-Item (Join-Path $desktop.FullName 'LICENSE') (Join-Path $licenses 'WindowsDesktop-LICENSE.txt')
 Copy-Item README-HE.txt,TEST-REPORT.txt,Check-Offline.cmd $portable
 
-# Run the actual Windows executable, loading both packaged models with no UI and emitting Word.
+# Run the actual Windows executable, loading all three packaged models with no UI and emitting Word.
 $testPath = Join-Path $dist 'windows-smoke.txt'
 Remove-Item $testPath -ErrorAction SilentlyContinue
 $exe = Join-Path $portable 'Ktav.exe'

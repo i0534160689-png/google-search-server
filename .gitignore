@@ -5,3 +5,5 @@ model/*.onnx
 model/*.gz
 *.user
 *.suo
+model/*.npz
+model/cyttic-charset.json

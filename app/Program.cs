@@ -25,8 +25,10 @@ internal static class Program {
                     using var engine=new Reader(modelDir,modern);
                     _=engine.Read(image,false);
                 }
+                using(var advanced=new CytticReader(modelDir)) _=advanced.Read(image, accurate:false);
+                SegmentationRegression.Verify();
                 WordExport.Save(Path.ChangeExtension(args[1],".docx"),"בדיקת Word בעברית 123");
-                File.WriteAllText(args[1],"PASS: both ONNX models and Word export");
+                File.WriteAllText(args[1],"PASS: three ONNX models, vertical-rule segmentation regression and Word export");
             }catch(Exception ex){File.WriteAllText(args[1],ex.ToString());Environment.ExitCode=1;}
             return;
         }

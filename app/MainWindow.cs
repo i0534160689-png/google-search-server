@@ -17,8 +17,8 @@ internal sealed class MainWindow : Form {
     readonly CheckBox fast=new(){Text="מצב מהיר",AutoSize=true,RightToLeft=RightToLeft.Yes,ForeColor=Ink};
     readonly ProgressBar progress=new(){Dock=DockStyle.Fill,Style=ProgressBarStyle.Continuous};
     readonly Button open,detect,run,selected,rotateL,rotateR,cancel,saveWord,saveTxt,copy,clear;
-    readonly ComboBox modelChoice=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=210,FlatStyle=FlatStyle.Flat,RightToLeft=RightToLeft.Yes,Font=new Font("Segoe UI",10)};
-    GrayImage? gray;Bitmap? bitmap;Reader? reader;bool readerModern;
+    readonly ComboBox modelChoice=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=250,FlatStyle=FlatStyle.Flat,RightToLeft=RightToLeft.Yes,Font=new Font("Segoe UI",10)};
+    GrayImage? gray;Bitmap? bitmap;ILineReader? reader;int readerModel=-1;
     CancellationTokenSource? cancellation;bool busy;
     string imageName="";
     public MainWindow(){
@@ -43,7 +43,7 @@ internal sealed class MainWindow : Form {
         var title=new Label{Text="כתב",Font=new Font("Segoe UI",30,FontStyle.Bold),ForeColor=Color.White,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleRight};
         var desc=new Label{Text="תמלול כתב יד בעברית\nללא אינטרנט • ללא חשבון",Font=new Font("Segoe UI",12),ForeColor=Color.FromArgb(207,224,237),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
         header.Controls.Add(desc,0,0);header.Controls.Add(title,1,0);root.Controls.Add(header,0,0);
-        modelChoice.Items.AddRange(new object[]{"כתב מודרני (ניסיוני)","כתב ישן / כללי (v1.4)"});modelChoice.SelectedIndex=0;modelChoice.Margin=new Padding(7,9,7,7);
+        modelChoice.Items.AddRange(new object[]{"כתב מודרני (HeOCR)","כתב ישן / כללי (HeOCR v1.4)","TrOCR Large (לא מסחרי)"});modelChoice.SelectedIndex=File.Exists(Path.Combine(AppContext.BaseDirectory,"models","cyttic-line-large-int8.onnx"))?2:0;modelChoice.Margin=new Padding(7,9,7,7);
         var toolbar=Flow(open,detect,run,selected,rotateR,rotateL,modelChoice,fast,append);toolbar.Padding=new Padding(18,10,18,4);toolbar.Dock=DockStyle.Fill;toolbar.AutoSize=true;toolbar.WrapContents=true;
         root.Controls.Add(toolbar,0,1);
         var workspace=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Padding=new Padding(16,4,16,6),Margin=new Padding(0)};
@@ -129,10 +129,20 @@ internal sealed class MainWindow : Form {
     async Task Recognize(bool onlySelection){
         if(gray==null||busy)return;if(onlySelection&&preview.Selection==null)return;
         if(!append.Checked&&output.Modified&&output.TextLength>0&&MessageBox.Show("התמלול החדש יחליף את הטקסט הקיים. להמשיך?","החלפת טקסט",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-        var image=gray;var area=preview.Selection;bool accurate=!fast.Checked, add=append.Checked, modern=modelChoice.SelectedIndex==0;
+        var image=gray;var area=preview.Selection;bool accurate=!fast.Checked, add=append.Checked; int chosenModel=modelChoice.SelectedIndex;
         Start("מכין את מנוע הזיהוי המקומי...");var ct=cancellation!.Token;
         try{
-            var regions=onlySelection?new List<Region>{area!.Value}:await Task.Run(()=>PageSegmenter.Detect(image),ct);
+            PageAnalysis analysis;
+            if(onlySelection){
+                // A dragged box may accidentally contain multiple lines. Re-segment it rather
+                // than squeezing a whole paragraph into a single-line recognizer.
+                var selectedImage=image.Crop(area!.Value);
+                var candidate=await Task.Run(()=>PageSegmenter.Analyze(selectedImage),ct);
+                analysis=candidate.Regions.Count>1 ? candidate :
+                    new PageAnalysis(new List<Region>{new Region(0,0,selectedImage.Width,selectedImage.Height)},selectedImage);
+            }else analysis=await Task.Run(()=>PageSegmenter.Analyze(image),ct);
+            var regions=analysis.Regions;
+            var recognitionImage=analysis.CleanImage;
             if(regions.Count==0){SetStatus("לא נמצאו שורות. גרור מסגרת סביב שורה ובחר תמלול שורה מסומנת.");return;}
             if(!onlySelection){
                 if(regions.Count==1&&image.Width>image.Height*3)regions[0]=new Region(0,0,image.Width,image.Height);
@@ -141,9 +151,14 @@ internal sealed class MainWindow : Form {
             if(regions.Count>250){SetStatus("נמצאו יותר מדי מסגרות. מומלץ לחתוך את התמונה או לסמן שורה בודדת.");return;}
             var progressReport=new Progress<int>(n=>{progress.Value=Math.Min(100,100*n/regions.Count);SetStatus($"מתמלל שורה {Math.Min(n+1,regions.Count)} מתוך {regions.Count}...");});
             var result=await Task.Run(()=>{
-                if(reader==null||readerModern!=modern){var next=new Reader(Path.Combine(AppContext.BaseDirectory,"models"),modern);reader?.Dispose();reader=next;readerModern=modern;}
+                if(reader==null||readerModel!=chosenModel){
+                    reader?.Dispose();reader=null;
+                    string dir=Path.Combine(AppContext.BaseDirectory,"models");
+                    reader=chosenModel==2?new CytticReader(dir):new Reader(dir,chosenModel==0);
+                    readerModel=chosenModel;
+                }
                 var lines=new List<string>();int blanks=0;
-                foreach(var r in regions){ct.ThrowIfCancellationRequested();var reading=reader.Read(image.Crop(r),accurate,ct);lines.Add(reading.Text);if(reading.Text.Length==0)blanks++;((IProgress<int>)progressReport).Report(lines.Count);}
+                foreach(var r in regions){ct.ThrowIfCancellationRequested();var reading=reader.Read(recognitionImage.Crop(r),accurate,ct);lines.Add(reading.Text);if(reading.Text.Length==0)blanks++;((IProgress<int>)progressReport).Report(lines.Count);}
                 return (Text:string.Join(Environment.NewLine,lines),Blanks:blanks);
             },ct);
             if(ct.IsCancellationRequested){SetStatus("התמלול בוטל. הטקסט הקודם נשמר.");return;}
