@@ -1,0 +1,12 @@
+Ktav optional rabbinic Hebrew character prior (KTL1)
+Generated from public-domain Hebrew editions in Sefaria's public export, mirrored by Sivan22/Sefaria-Export-Hebrew-Texts:
+- Ritva on Sukkah, Chiddushei HaRashba, Sheva Shitot, Warsaw, 1883.
+- Ritva on Pesachim, Chiddushei haRitva, Warsaw 1864.
+- Tosafot on Bava Batra, Vilna Edition.
+- Tosafot on Bava Metzia, Vilna Edition.
+Each source JSON explicitly declares Public Domain; the generator checks all four source hashes and the metadata.
+https://github.com/Sivan22/Sefaria-Export-Hebrew-Texts
+Exact source paths and SHA-256 checksums: scripts/build-torah-lm.py.
+The generated data contains character n-gram counts, not the users' documents.
+No private test images or transcribed references are included.
+The rabbinic option is used with the separate CC BY-NC-SA 4.0 Cyttic model and generic prior; accordingly this recognition mode is noncommercial.

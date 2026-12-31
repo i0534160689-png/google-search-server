@@ -25,6 +25,11 @@ Get-ModelItem 'cyttic/hebrew-ocr-android' 'cyttic-line-large-int8.onnx' '998c679
 Get-ModelItem 'cyttic/hebrew-ocr-android' 'cyttic-charset.json' '24f940040060ad58bd4fa01222b13c7f4ada725566888dc03ed9ad82e02c7bf7' 'charset.json'
 Get-ModelItem 'cyttic/exp35-htr-large' 'cyttic-heb-char6-kn.npz' 'c08247a90a86b322861daca6b9f270b0f625a87e803d01e21536b95adcd2308a' 'lm/heb_char6_kn.npz'
 
+# Python is a build-time tool only; the generated model is read by C# at runtime.
+python scripts/build-torah-lm.py model/torah-ngram.bin
+if ($LASTEXITCODE -ne 0) { throw "Torah language model generation failed" }
+if ((Get-FileHash model/torah-ngram.bin -Algorithm SHA256).Hash.ToLowerInvariant() -ne "3a4dadb4698e10fa7d39e3026b8ab25557ec43b61ab18a011f3909985d4c3932") { throw "Torah language model checksum mismatch" }
+
 dotnet publish app/Ktav.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $portable
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 Get-ChildItem $portable -Filter '*.lib' -File | Remove-Item -Force

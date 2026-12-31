@@ -15,7 +15,8 @@ public sealed class CytticReader : ILineReader {
     readonly InferenceSession session;
     readonly string[] chars;
     readonly KnLanguageModel lm;
-    public CytticReader(string modelDir){
+    readonly TorahLanguageModel? torah;
+    public CytticReader(string modelDir,bool rabbinic=false){
         string model=Path.Combine(modelDir,"cyttic-line-large-int8.onnx");
         string alphabet=Path.Combine(modelDir,"cyttic-charset.json"), prior=Path.Combine(modelDir,"cyttic-heb-char6-kn.npz");
         Verify(model,"998c679260f9f271a2f765eb5831111dc9d5450edb2d960423836a3a3360a7a7");
@@ -23,6 +24,7 @@ public sealed class CytticReader : ILineReader {
         Verify(prior,"c08247a90a86b322861daca6b9f270b0f625a87e803d01e21536b95adcd2308a");
         using(var doc=JsonDocument.Parse(File.ReadAllBytes(alphabet))) chars=doc.RootElement.GetProperty("chars").Deserialize<string[]>()!;
         lm=new KnLanguageModel(prior);
+        if(rabbinic)torah=new TorahLanguageModel(Path.Combine(modelDir,"torah-ngram.bin"));
         using var options=new SessionOptions{
             LogSeverityLevel=OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR,
             IntraOpNumThreads=Math.Clamp(Environment.ProcessorCount/2,1,4),InterOpNumThreads=1
@@ -113,13 +115,17 @@ public sealed class CytticReader : ILineReader {
                     double bonus=.6;
                     if(HebrewOrSpace(c)){
                         string context=Context(prefix);
-                        if(!cache.TryGetValue((context,c),out var cached))cache[(context,c)]=cached=lm.LogProb(context,c);
-                        bonus+=.3*cached;
+                        if(!cache.TryGetValue((context,c),out var cached)){
+                            cached=lm.LogProb(context,c);
+                            if(torah!=null)cached=Math.Log(Math.Max(1e-12,.1*Math.Exp(cached)+.9*torah.Probability(context,c[0])));
+                            cache[(context,c)]=cached;
+                        }
+                        bonus+=(torah!=null?.7:.3)*cached;
                     }
                     var extended=Get(prefix+c);extended.Non=Sum(extended.Non,from+v+bonus);
                 }
             }
-            beams=next.OrderByDescending(kv=>kv.Value.Score).Take(12).ToDictionary(kv=>kv.Key,kv=>kv.Value);
+            beams=next.OrderByDescending(kv=>kv.Value.Score).Take(torah!=null?24:12).ToDictionary(kv=>kv.Key,kv=>kv.Value);
             if(beams.Count==0)beams[""]=new Beam{Blank=0};
         }
         return beams.MaxBy(kv=>kv.Value.Score).Key;

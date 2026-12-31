@@ -7,3 +7,5 @@ model/*.gz
 *.suo
 model/*.npz
 model/cyttic-charset.json
+
+model/torah-ngram.bin

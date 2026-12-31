@@ -26,9 +26,10 @@ internal static class Program {
                     _=engine.Read(image,false);
                 }
                 using(var advanced=new CytticReader(modelDir)) _=advanced.Read(image, accurate:false);
+                using(var rabbinic=new CytticReader(modelDir,true)) _=rabbinic.Read(image, accurate:false);
                 SegmentationRegression.Verify();
                 WordExport.Save(Path.ChangeExtension(args[1],".docx"),"בדיקת Word בעברית 123");
-                File.WriteAllText(args[1],"PASS: three ONNX models, vertical-rule segmentation regression and Word export");
+                File.WriteAllText(args[1],"PASS: three ONNX models, rabbinic language prior, vertical and blue ruled-page segmentation regressions and Word export");
             }catch(Exception ex){File.WriteAllText(args[1],ex.ToString());Environment.ExitCode=1;}
             return;
         }

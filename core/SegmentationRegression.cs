@@ -21,5 +21,30 @@ public static class SegmentationRegression {
         var result=PageSegmenter.Analyze(page).Regions;
         if(result.Count!=6||result.Any(r=>r.Height>70))
             throw new InvalidOperationException($"Vertical-rule regression: expected 6 separate rows, got {result.Count}.");
+        VerifyNotebook();
+    }
+    static void VerifyNotebook(){
+        const int w=620,h=740,pitch=78,start=90;
+        var bgr=Enumerable.Repeat((byte)255,w*h*3).ToArray();
+        void Pixel(int x,int y,byte b,byte g,byte r){int i=(y*w+x)*3;bgr[i]=b;bgr[i+1]=g;bgr[i+2]=r;}
+        for(int k=0;k<8;k++)for(int x=8;x<w-8;x++)Pixel(x,start+k*pitch,239,192,161);
+        for(int y=0;y<h;y++)Pixel(580,y,239,192,161);
+        for(int k=0;k<7;k++){
+            int baseline=start+(k+1)*pitch;
+            for(int j=0;j<24;j++){
+                int x=60+j*19;
+                for(int y=baseline-45;y<baseline+((j%4==0)?13:-4);y++)for(int dx=0;dx<3;dx++)Pixel(x+dx,y,30,30,30);
+                for(int dx=0;dx<10;dx++)Pixel(x+dx,baseline-18,25,25,25);
+            }
+        }
+        var prepared=PaperPreparation.FromBgr(w,h,bgr);
+        if(prepared.RuleRows.Length!=8)throw new InvalidOperationException("Blue-rule detection regression");
+        if(prepared.Image.Pixels[start*w+10]!=255||prepared.Image.Pixels[(start+pitch)*w+60]>50)
+            throw new InvalidOperationException("Rule removal damaged dark ink or failed to remove a blue rule");
+        var result=PageSegmenter.Analyze(prepared.Image,prepared.RuleRows);
+        if(result.Regions.Count!=7||result.Crops?.Count!=7||result.Regions.Any(r=>r.Height>pitch*1.6))
+            throw new InvalidOperationException($"Notebook regression: expected 7 lines, got {result.Regions.Count}");
+        var blank=PaperPreparation.FromBgr(w,h,Enumerable.Repeat((byte)255,w*h*3).ToArray());
+        if(blank.RuleRows.Length!=0)throw new InvalidOperationException("False ruled-page detection");
     }
 }

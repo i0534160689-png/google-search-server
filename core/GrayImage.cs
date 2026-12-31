@@ -57,12 +57,15 @@ public sealed class GrayImage {
         at++; return new GrayImage(w,h,data.AsSpan(at).ToArray());
     }
 }
-public sealed record PageAnalysis(List<Region> Regions, GrayImage CleanImage);
+public sealed record PageAnalysis(List<Region> Regions, GrayImage CleanImage, IReadOnlyList<GrayImage>? Crops=null){
+    public GrayImage ImageFor(int i)=>Crops is null?CleanImage.Crop(Regions[i]):Crops[i];
+}
 public static class PageSegmenter {
     // Line projection with scanner-rule removal, component filtering, and valley splitting.
     // The source image is never changed; a separate cleaned copy is used for OCR.
     public static List<Region> Detect(GrayImage img) => Analyze(img).Regions;
-    public static PageAnalysis Analyze(GrayImage img) {
+    public static PageAnalysis Analyze(GrayImage img,IReadOnlyList<int>? ruleRows=null) {
+        if(ruleRows is {Count:>=5})return RuledPageSegmenter.Analyze(img,ruleRows);
         double scale=Math.Min(1,1800.0/Math.Max(img.Width,img.Height));
         var small=scale<1 ? img.Resize(Math.Max(1,(int)(img.Width*scale)),Math.Max(1,(int)(img.Height*scale))) : img;
         int w=small.Width,h=small.Height;
@@ -140,7 +143,7 @@ public static class PageSegmenter {
         var sorted=projection.OrderBy(x=>x).ToArray();
         // Absolute minimum prevents scan noise; the relative threshold prevents faint vertical
         // remnants and scattered dots from connecting genuine text lines.
-        double minInk=Math.Max(Math.Max(3,w/250.0),sorted[(int)((h-1)*.90)]*.115);
+        double minInk=Math.Max(Math.Max(3,w/250.0),sorted[(int)((h-1)*.90)]*.075);
         var spans=new List<(int Start,int End)>();int begin=-1,last=-1;
         int bridge=Math.Clamp(h/650,1,3);
         for(int y=0;y<h;y++){
